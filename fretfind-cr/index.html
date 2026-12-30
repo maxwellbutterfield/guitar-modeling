@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FretFind2D + Compound Radius</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;background:#1a1a2e;color:#e0e0e0;line-height:1.5}
+h1{text-align:center;padding:20px 0 5px;color:#00d2ff;font-size:1.8em}
+h1 small{display:block;font-size:.5em;color:#7b8794;font-weight:normal}
+h2{color:#00d2ff;font-size:1.1em;margin:0 0 10px;padding-bottom:5px;border-bottom:1px solid #2a2a4a}
+h3{color:#8bc6ec;font-size:.95em;margin:10px 0 5px}
+#app{max-width:1600px;margin:0 auto;padding:10px 20px 40px}
+#main{display:flex;gap:20px;flex-wrap:wrap}
+#controls{flex:0 0 380px}
+#output{flex:1;min-width:400px}
+.panel{background:#16213e;border:1px solid #2a2a4a;border-radius:8px;padding:15px;margin-bottom:15px}
+.panel.highlight{border-color:#00d2ff}
+label{display:block;margin:4px 0;font-size:.9em}
+label.inline{display:inline-block;margin-right:12px}
+input[type="text"],input[type="number"],select,textarea{background:#0f3460;border:1px solid #2a2a4a;color:#e0e0e0;border-radius:4px;padding:5px 8px;font-size:.9em;width:100%}
+input[type="text"]:focus,select:focus,textarea:focus{outline:none;border-color:#00d2ff}
+.field{margin-bottom:8px}
+.field>label:first-child{font-weight:600;color:#8bc6ec;margin-bottom:2px}
+.field-row{display:flex;gap:10px;align-items:center}
+.field-row .field{flex:1}
+textarea{min-height:200px;font-family:monospace;font-size:.85em}
+.tabs{display:flex;gap:2px;margin-bottom:0;flex-wrap:wrap}
+.tab-btn{padding:6px 14px;background:#0f3460;border:1px solid #2a2a4a;border-bottom:none;border-radius:6px 6px 0 0;cursor:pointer;color:#7b8794;font-size:.85em}
+.tab-btn.active{background:#16213e;color:#00d2ff;border-color:#2a2a4a;border-bottom-color:#16213e;position:relative;z-index:1}
+.tab-content{display:none}
+.tab-content.active{display:block}
+.alt-switcher .alt-tabs{display:flex;gap:2px;margin-bottom:8px}
+.alt-switcher .alt-tab{padding:4px 10px;background:#0f3460;border:1px solid #2a2a4a;border-radius:4px;cursor:pointer;color:#7b8794;font-size:.82em}
+.alt-switcher .alt-tab.active{background:#1a4a7a;color:#00d2ff;border-color:#00d2ff}
+.alt-switcher .alt-panel{display:none}
+.alt-switcher .alt-panel.active{display:block}
+button{background:#0f3460;color:#00d2ff;border:1px solid #00d2ff;border-radius:4px;padding:8px 18px;cursor:pointer;font-size:.9em;transition:.2s}
+button:hover{background:#00d2ff;color:#1a1a2e}
+button.small{padding:4px 10px;font-size:.8em}
+#calculate-btn{display:block;width:100%;font-size:1.1em;padding:12px;margin-top:10px;background:#00d2ff;color:#1a1a2e;font-weight:700}
+#calculate-btn:hover{background:#00b4d8}
+#diagram-container{background:#0d1b2a;border-radius:6px;padding:10px;text-align:center;overflow:auto}
+#diagram-container svg{max-width:25%;height:auto}
+.table-wrap{overflow-x:auto;margin-top:10px}
+table.data{border-collapse:collapse;width:100%;font-size:.8em}
+table.data th,table.data td{border:1px solid #2a2a4a;padding:4px 8px;text-align:right;white-space:nowrap}
+table.data th{background:#0f3460;color:#00d2ff;position:sticky;top:0;z-index:2}
+table.data tr:nth-child(even){background:rgba(15,52,96,.3)}
+table.data td:first-child{text-align:center;font-weight:600;color:#8bc6ec}
+.radius-col{color:#ffd700!important}
+table.data th.radius-col{background:#3a2a00;color:#ffd700}
+.export-bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.help-text{display:none;font-size:.82em;color:#7b8794;background:#0d1b2a;padding:8px;border-radius:4px;margin:4px 0 8px}
+.help-text.show{display:block}
+.help-toggle{cursor:pointer;color:#00d2ff;font-size:.8em;margin-left:5px}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:#0d1b2a}
+::-webkit-scrollbar-thumb{background:#2a2a4a;border-radius:4px}
+@media(max-width:900px){#controls{flex:1 1 100%;max-height:none}}
+.string-inputs{}
+.string-inputs .si-row{display:flex;align-items:center;gap:6px;margin:2px 0;font-size:.85em}
+.string-inputs .si-row label{width:60px;flex-shrink:0}
+.string-inputs .si-row input{width:80px}
+</style>
+</head>
+<body>
+<div id="app">
+<h1>FretFind2D + Compound Radius<small>Multiscale fretboard design with conical radius calculation</small></h1>
+<div id="main">
+<div id="controls">
+<div class="panel"><h2>Units</h2>
+<label class="inline"><input type="radio" name="units" value="in" checked> inches</label>
+<label class="inline"><input type="radio" name="units" value="cm"> cm</label>
+<label class="inline"><input type="radio" name="units" value="mm"> mm</label>
+</div>
+<div class="panel"><h2>Scale Length</h2>
+<div class="alt-switcher" id="scaleLengthSwitcher">
+<div class="alt-tabs">
+<div class="alt-tab active" data-target="sl-single">Single</div>
+<div class="alt-tab" data-target="sl-multiple">Multiple</div>
+<div class="alt-tab" data-target="sl-individual">Individual</div>
+</div>
+<div class="alt-panel active" id="sl-single">
+<div class="field"><label>Fundamental scale length</label><input type="text" id="len" value="25"></div>
+</div>
+<div class="alt-panel" id="sl-multiple">
+<div class="field"><label>First string (treble) scale length</label><input type="text" id="lenF" value="25"></div>
+<div class="field"><label>Last string (bass) scale length</label><input type="text" id="lenL" value="27"></div>
+<div class="field"><label>Perpendicular fret distance <span class="help-toggle" onclick="toggleHelp(this)">[?]</span></label>
+<input type="text" id="pDist" value="0.5">
+<div class="help-text">0 = perpendicular nut, 0.5 = perpendicular 12th fret, 1 = perpendicular bridge.</div>
+</div>
+</div>
+<div class="alt-panel" id="sl-individual">
+<div class="field"><label>String scale lengths:</label><div id="ilengths" class="string-inputs"></div></div>
+<div class="field"><label>Perpendicular fret distance</label><input type="text" id="ipDist" value="0.5"></div>
+</div>
+</div></div>
+<div class="panel"><h2>String Geometry</h2>
+<div class="field-row">
+<div class="field"><label>Width at nut</label><input type="text" id="nutWidth" value="1.375"></div>
+<div class="field"><label>Width at bridge</label><input type="text" id="bridgeWidth" value="2.125"></div>
+</div>
+<div class="field-row">
+<div class="field"><label># Strings</label><input type="text" id="numStrings" value="6"></div>
+<div class="field"><label># Frets</label><input type="text" id="numFrets" value="24"></div>
+</div>
+<h3>String Spacing</h3>
+<div class="alt-switcher" id="spacingSwitcher">
+<div class="alt-tabs">
+<div class="alt-tab active" data-target="sp-equal">Equal</div>
+<div class="alt-tab" data-target="sp-proportional">Proportional</div>
+</div>
+<div class="alt-panel active" id="sp-equal"></div>
+<div class="alt-panel" id="sp-proportional">
+<div class="field"><label>String gauges:</label><div id="igauges" class="string-inputs"></div></div>
+</div>
+</div></div>
+<div class="panel"><h2>Fretboard Overhang</h2>
+<div class="alt-switcher" id="overhangSwitcher">
+<div class="alt-tabs">
+<div class="alt-tab active" data-target="oh-equal">Equal</div>
+<div class="alt-tab" data-target="oh-nutbridge">Nut/Bridge</div>
+<div class="alt-tab" data-target="oh-firstlast">First/Last</div>
+<div class="alt-tab" data-target="oh-all">All</div>
+</div>
+<div class="alt-panel active" id="oh-equal">
+<div class="field"><label>Overhang</label><input type="text" id="oE" value="0.09375"></div>
+</div>
+<div class="alt-panel" id="oh-nutbridge">
+<div class="field-row">
+<div class="field"><label>Nut</label><input type="text" id="oN" value="0.09375"></div>
+<div class="field"><label>Bridge</label><input type="text" id="oB" value="0.09375"></div>
+</div></div>
+<div class="alt-panel" id="oh-firstlast">
+<div class="field-row">
+<div class="field"><label>First (treble)</label><input type="text" id="oF" value="0.09375"></div>
+<div class="field"><label>Last (bass)</label><input type="text" id="oL" value="0.09375"></div>
+</div></div>
+<div class="alt-panel" id="oh-all">
+<div class="field-row">
+<div class="field"><label>Nut-First</label><input type="text" id="oNF" value="0.09375"></div>
+<div class="field"><label>Nut-Last</label><input type="text" id="oNL" value="0.09375"></div>
+</div>
+<div class="field-row">
+<div class="field"><label>Bridge-First</label><input type="text" id="oBF" value="0.09375"></div>
+<div class="field"><label>Bridge-Last</label><input type="text" id="oBL" value="0.09375"></div>
+</div></div>
+</div></div>
+<div class="panel"><h2>Calculation Method</h2>
+<div class="alt-switcher" id="scaleSwitcher">
+<div class="alt-tabs">
+<div class="alt-tab active" data-target="sc-et">Equal Temperament</div>
+<div class="alt-tab" data-target="sc-scala">Just (Scala)</div>
+</div>
+<div class="alt-panel active" id="sc-et">
+<div class="field"><label>Tones per octave</label><input type="text" id="root" value="12"></div>
+</div>
+<div class="alt-panel" id="sc-scala">
+<div class="field"><label>Scala SCL data</label>
+<textarea id="scl">! 12tet.scl
+!
+12 tone equal temperament
+12
+!
+100.0
+200.
+300.
+400.
+500.
+600.
+700.
+800.
+900.
+1000.
+1100.
+2/1</textarea>
+</div></div>
+</div></div>
+<div class="panel"><h2>Tuning</h2>
+<div id="tuning" class="string-inputs"></div>
+<div class="help-text show" style="margin-top:6px">Scale step per string. Standard guitar in E: 0, 7, 3, 10, 5, 0. Only matters for Scala scales.</div>
+</div>
+<div class="panel highlight"><h2>&#127928; Compound Radius</h2>
+<label class="inline"><input type="checkbox" id="enableRadius" checked> Enable compound radius calculation</label>
+<div id="radiusFields" style="margin-top:10px">
+<div class="field-row">
+<div class="field"><label>Radius at nut</label><input type="text" id="radiusNut" value="9.5"></div>
+<div class="field"><label>Radius at last fret</label><input type="text" id="radiusEnd" value="14"></div>
+</div>
+<div class="help-text show">On a conical fretboard, radius varies linearly along the neck. For multiscale instruments, fanned frets cross different positions along the treble and bass sides, yielding different radii across each fret. The midline, treble-end, and bass-end radii are reported for each fret.</div>
+</div></div>
+<div class="panel"><h2>Display Options</h2>
+<label><input type="checkbox" id="showFretboardEdges" checked> Fretboard edges</label>
+<label><input type="checkbox" id="showStrings" checked> Strings</label>
+<label><input type="checkbox" id="showMetas"> Metas (mid-string lines)</label>
+<label><input type="checkbox" id="extendFrets"> Extend frets to edges</label>
+<label><input type="checkbox" id="showMeasurements"> Fret distances from nut</label>
+<label><input type="checkbox" id="showRadii"> Fret radii</label>
+</div>
+<button id="calculate-btn">&#9654; Calculate Fretboard</button>
+</div>
+<div id="output">
+<div class="panel"><h2>Fretboard Diagram</h2>
+<div id="diagram-container"><p style="color:#7b8794">Click "Calculate Fretboard" to generate.</p></div>
+</div>
+<div class="panel"><h2>Results</h2>
+<div class="export-bar">
+<button class="small" onclick="exportCSV()">Export CSV</button>
+<button class="small" onclick="exportSVG()">Export SVG</button>
+<button class="small" onclick="exportHTML()">Export HTML</button>
+</div>
+<div class="tabs" id="result-tabs"></div>
+<div id="result-panels"></div>
+</div>
+</div>
+</div>
+</div>
+<script>
+(function(){"use strict";
+const P=5;
+function rf(v,d){return Math.round(v*Math.pow(10,d))/Math.pow(10,d)}
+function strip(s){return s.replace(/^\s+|\s+$/g,'')}
+
+class Point{
+constructor(x,y){this.x=x;this.y=y}
+toString(){return`(${rf(this.x,P)},${rf(this.y,P)})`}
+translate(x,y){this.x+=x;this.y+=y;return this}
+copy(){return new Point(this.x,this.y)}
+equals(p){return this.x===p.x&&this.y===p.y}
+midway(p){return new Point((p.x+this.x)*.5,(p.y+this.y)*.5)}
+}
+
+class Segment{
+constructor(a,b){this.end1=a;this.end2=b}
+deltaX(){return this.end2.x-this.end1.x}
+deltaY(){return this.end2.y-this.end1.y}
+slope(){return this.deltaX()!==0?this.deltaY()/this.deltaX():NaN}
+intercept(){return this.deltaX()!==0?this.end2.y-this.end2.x*this.slope():NaN}
+distanceToPoint(p){
+var len=this.length();if(len===0)return NaN;
+return Math.abs((this.end2.x-this.end1.x)*(this.end1.y-p.y)-(this.end1.x-p.x)*(this.end2.y-this.end1.y))/len}
+angle(){return(180/Math.PI)*Math.atan2(this.deltaY(),this.deltaX())}
+length(){return Math.sqrt((this.end2.x-this.end1.x)**2+(this.end2.y-this.end1.y)**2)}
+toString(){return`(${this.end1.toString()}:${this.end2.toString()})`}
+pointAtRatio(r){return new Point(this.end1.x+r*this.deltaX(),this.end1.y+r*this.deltaY())}
+pointAtLength(l){if(this.length()===0)return new Point(NaN,NaN);return this.pointAtRatio(l/this.length())}
+pointAt(l){return this.pointAtLength(l)}
+midpoint(){return this.pointAtRatio(.5)}
+createParallel(p){return new Segment(new Point(p.x+this.deltaX(),p.y+this.deltaY()),p.copy())}
+intersect(line){
+var retval=new Point(NaN,NaN);
+var x1=this.end1.x,x2=this.end2.x,x3=line.end1.x,x4=line.end2.x;
+var y1=this.end1.y,y2=this.end2.y,y3=line.end1.y,y4=line.end2.y;
+var denom=(y4-y3)*(x2-x1)-(x4-x3)*(y2-y1);
+var num=(x4-x3)*(y1-y3)-(y4-y3)*(x1-x3);
+if(denom!==0){var t=num/denom;retval=new Point(x1+t*(x2-x1),y1+t*(y2-y1))}
+return retval}
+translate(x,y){this.end1.translate(x,y);this.end2.translate(x,y);return this}
+copy(){return new Segment(this.end1.copy(),this.end2.copy())}
+toSVGD(){return`M${this.end1.x} ${this.end1.y}L${this.end2.x} ${this.end2.y}`}
+}
+class Scale{
+constructor(){this.steps=[[1,1]];this.title='';this.errors=0;this.errorstrings=[]}
+addError(s){this.errors++;this.errorstrings.push(s);return this}
+addStep(n,d){this.steps.push([n,d]);return this}
+}
+function etScale(tones,octave){
+octave=octave||2;var scale=new Scale();
+if(tones===0){scale.addError('Number of tones must be non-zero!')}
+else{var ratio=Math.pow(octave,1/tones);scale.addStep(ratio,1);scale.title=tones+' root of '+octave+' Equal Temperament'}
+return scale}
+function scalaScale(text){
+var scale=new Scale();var rawlines=strip(text).split(/[\n\r]+/);var alllines=[];
+for(var i=0;i<rawlines.length;i++){var line=strip(rawlines[i]);if(!/^!/.test(line))alllines.push(line)}
+scale.title=alllines.shift()||'';var expected=parseInt(alllines.shift(),10);var lines=[];
+for(var i=0;i<alllines.length;i++){if(alllines[i].length>0)lines.push(alllines[i].split(/\s+/)[0])}
+if(lines.length!==expected){scale.addError('Expected '+expected+' tones but found '+lines.length+'!')}
+else{for(var i=0;i<lines.length;i++){var l=lines[i];var num=0,denom=1;
+if(/\./.test(l)){num=Math.pow(2,parseFloat(l)/1200)}
+else if(/\//.test(l)){var p=l.split(/\//);num=parseInt(p[0],10);denom=parseInt(p[1],10)}
+else{num=parseInt(l,10)}
+scale.addStep(num,denom);
+if(num<0||denom<=0)scale.addError('Error at "'+l+'": Negative/undefined ratios not allowed!')}}
+return scale}
+function fretGuitar(guitar){
+var threshold=1e-10;var numStrings=guitar.strings.length;
+var doPartials=true,parallelFrets=true;
+var nut=new Segment(guitar.edge1.end1.copy(),guitar.edge2.end1.copy());
+var bridge=new Segment(guitar.edge1.end2.copy(),guitar.edge2.end2.copy());
+var midline=new Segment(nut.midpoint(),bridge.midpoint());
+var meta=[guitar.edge1.copy()];
+for(var i=0;i<numStrings-1;i++){
+meta.push(new Segment(guitar.strings[i+1].end1.midway(guitar.strings[i].end1),guitar.strings[i+1].end2.midway(guitar.strings[i].end2)))}
+meta.push(guitar.edge2.copy());
+for(var i=0;i<numStrings;i++){
+if(nut.distanceToPoint(guitar.strings[i].end1)>threshold||bridge.distanceToPoint(guitar.strings[i].end2)>threshold){doPartials=false;break}}
+var denom=(bridge.end2.y-bridge.end1.y)*(nut.end2.x-nut.end1.x)-(bridge.end2.x-bridge.end1.x)*(nut.end2.y-nut.end1.y);
+if(denom!==0)parallelFrets=false;
+var strings=[];var tones=guitar.scale.steps.length-1;var scale=guitar.scale.steps;
+for(var i=0;i<numStrings;i++){
+var base=guitar.tuning[i]||0;var frets=[];
+frets[0]={};
+frets[0].fret=doPartials?new Segment(meta[i].end1.copy(),meta[i+1].end1.copy()):new Segment(guitar.strings[i].end1.copy(),guitar.strings[i].end1.copy());
+frets[0].bridgeDist=guitar.strings[i].length();frets[0].nutDist=0;frets[0].pFretDist=0;
+frets[0].width=doPartials?frets[0].fret.length():0;
+frets[0].angle=doPartials?frets[0].fret.angle():NaN;
+frets[0].intersection=guitar.strings[i].end1;
+frets[0].midline_intersection=doPartials?midline.intersect(frets[0].fret):new Point(NaN,NaN);
+var tmp=new Segment(midline.end2,frets[0].midline_intersection);
+frets[0].midline_bridgeDist=doPartials?tmp.length():NaN;
+frets[0].midline_nutDist=doPartials?0:NaN;
+frets[0].midline_pFretDist=doPartials?0:NaN;
+frets[0].totalRatio=0;
+for(var j=1;j<=guitar.fret_count;j++){
+frets[j]={};var step=((base+(j-1))%tones)+1;
+var ratio=1-(scale[step][1]*scale[step-1][0])/(scale[step][0]*scale[step-1][1]);
+var x=frets[j-1].intersection.x+ratio*(guitar.strings[i].end2.x-frets[j-1].intersection.x);
+var y=frets[j-1].intersection.y+ratio*(guitar.strings[i].end2.y-frets[j-1].intersection.y);
+frets[j].intersection=new Point(x,y);
+tmp=new Segment(guitar.strings[i].end2,frets[j].intersection);frets[j].bridgeDist=tmp.length();
+tmp=new Segment(guitar.strings[i].end1,frets[j].intersection);frets[j].nutDist=tmp.length();
+tmp=new Segment(frets[j-1].intersection,frets[j].intersection);frets[j].pFretDist=tmp.length();
+frets[j].totalRatio=frets[j].nutDist/guitar.strings[i].length();
+if(doPartials){
+if(parallelFrets){tmp=nut.createParallel(frets[j].intersection)}
+else{tmp=new Segment(guitar.strings[0].pointAt(guitar.strings[0].length()*frets[j].totalRatio),guitar.strings[numStrings-1].pointAt(guitar.strings[numStrings-1].length()*frets[j].totalRatio))}
+frets[j].fret=new Segment(tmp.intersect(meta[i]),tmp.intersect(meta[i+1]));
+frets[j].width=frets[j].fret.length();frets[j].angle=frets[j].fret.angle();
+frets[j].midline_intersection=midline.intersect(frets[j].fret);
+tmp=new Segment(midline.end2,frets[j].midline_intersection);frets[j].midline_bridgeDist=tmp.length();
+tmp=new Segment(midline.end1,frets[j].midline_intersection);frets[j].midline_nutDist=tmp.length();
+tmp=new Segment(frets[j-1].midline_intersection,frets[j].midline_intersection);frets[j].midline_pFretDist=tmp.length();
+}else{
+frets[j].fret=new Segment(frets[j].intersection,frets[j].intersection);
+frets[j].width=0;frets[j].angle=NaN;
+frets[j].midline_intersection=new Point(NaN,NaN);
+frets[j].midline_bridgeDist=NaN;frets[j].midline_nutDist=NaN;frets[j].midline_pFretDist=NaN;
+}}
+strings.push(frets)}
+var extendedFretEnds=[];
+if(parallelFrets){
+var lastIdx=strings.length-1;var endX=Math.abs(guitar.edge2.end2.x-guitar.edge1.end2.x);
+for(var j=0;j<=guitar.fret_count;j++){
+extendedFretEnds.push(new Segment(new Point(0,strings[0][j].fret.end1.y),new Point(strings[0][j].fret.end1.x,strings[0][j].fret.end1.y)));
+extendedFretEnds.push(new Segment(new Point(strings[lastIdx][j].fret.end2.x,strings[lastIdx][j].fret.end1.y),new Point(endX,strings[lastIdx][j].fret.end1.y)))}}
+else{var endX=Math.abs(guitar.edge2.end2.x-guitar.edge1.end2.x);
+for(var j=0;j<=guitar.fret_count;j++){
+var fp=strings[strings.length-1][j].fret.end2;var lp=strings[0][j].fret.end1;
+var sl=(lp.y-fp.y)/(lp.x-fp.x);if(Math.abs(sl)<threshold)sl=0;
+var b=fp.y-sl*fp.x;var leftP=new Point(0,b);var rightP=new Point(endX,sl*endX+b);
+if(doPartials){extendedFretEnds.push(new Segment(leftP,fp));extendedFretEnds.push(new Segment(lp,rightP))}
+else{extendedFretEnds.push(new Segment(leftP,leftP));extendedFretEnds.push(new Segment(rightP,rightP))}}}
+guitar.frets=strings;guitar.midline=midline;guitar.nut=nut;guitar.bridge=bridge;
+guitar.meta=meta;guitar.doPartials=doPartials;guitar.parallelFrets=parallelFrets;
+guitar.extendedFretEnds=extendedFretEnds;return guitar}
+
+function computeCompoundRadii(guitar,rNut,rEnd){
+var midLen=guitar.midline.length();
+var numStrings=guitar.frets.length;var fretCount=guitar.fret_count;
+var lastFretMidDist=0;
+if(guitar.doPartials&&numStrings>0&&guitar.frets[0].length>fretCount){
+lastFretMidDist=guitar.frets[0][fretCount].midline_nutDist}
+else{lastFretMidDist=midLen}
+if(lastFretMidDist===0||isNaN(lastFretMidDist))lastFretMidDist=midLen;
+var nutY=guitar.nut.midpoint().y;
+for(var i=0;i<numStrings;i++){
+for(var j=0;j<=fretCount;j++){
+var f=guitar.frets[i][j];
+if(guitar.doPartials&&!isNaN(f.midline_nutDist)){
+f.radius_midline=rNut+(rEnd-rNut)*(f.midline_nutDist/lastFretMidDist)}
+else{f.radius_midline=NaN}
+var trebleDist=f.fret.end1.y-nutY;
+if(!isNaN(trebleDist)&&lastFretMidDist>0){f.radius_treble=rNut+(rEnd-rNut)*(trebleDist/lastFretMidDist)}
+else{f.radius_treble=NaN}
+var bassDist=f.fret.end2.y-nutY;
+if(!isNaN(bassDist)&&lastFretMidDist>0){f.radius_bass=rNut+(rEnd-rNut)*(bassDist/lastFretMidDist)}
+else{f.radius_bass=NaN}}}
+guitar.radiusNut=rNut;guitar.radiusEnd=rEnd;guitar.lastFretMidDist=lastFretMidDist}
+function computeOffsets(ns,gauges,actualLength,perpWidth,spacingMode){
+var offsets=[0];
+var cg=spacingMode==='sp-proportional'?gauges:new Array(ns).fill(0);
+var workingArea=perpWidth-cg.reduce(function(a,b){return a+b},0);
+var perpGap=workingArea/(ns-1);
+for(var i=1;i<ns-1;i++){
+var halfAdj=(cg[i-1]+cg[i])/2;var nextSpace=perpGap+halfAdj;
+offsets.push(offsets[i-1]+nextSpace*actualLength/perpWidth)}
+return offsets}
+
+function getGuitar(){
+var lengthMode=getActiveAlt('scaleLengthSwitcher');
+var spacingMode=getActiveAlt('spacingSwitcher');
+var scaleLength=pf('len');
+var scaleLengthF=pf('lenF'),scaleLengthL=pf('lenL');
+var perp=pf('pDist');
+var nutWidth=pf('nutWidth'),bridgeWidth=pf('bridgeWidth');
+var numStrings=pi('numStrings');
+var units=document.querySelector('input[name="units"]:checked').value;
+var gauges=getArrayInputs('igauges');var lengths=getArrayInputs('ilengths');
+if(lengthMode==='sl-individual'){
+scaleLengthF=lengths[0]||25;scaleLengthL=lengths[lengths.length-1]||27;perp=pf('ipDist')}
+var frets=pi('numFrets');
+var tuning=getArrayInputs('tuning').map(function(v){return parseInt(v,10)||0});
+var oNF,oNL,oBF,oBL;var ohMode=getActiveAlt('overhangSwitcher');
+switch(ohMode){
+case'oh-equal':oNF=oNL=oBF=oBL=pf('oE');break;
+case'oh-nutbridge':oNF=oNL=pf('oN');oBF=oBL=pf('oB');break;
+case'oh-firstlast':oNF=oBF=pf('oF');oBL=oNL=pf('oL');break;
+case'oh-all':oNF=pf('oNF');oBF=pf('oBF');oNL=pf('oNL');oBL=pf('oBL');break}
+var scale;
+if(getActiveAlt('scaleSwitcher')==='sc-et'){scale=etScale(pf('root'),2)}
+else{scale=scalaScale(document.getElementById('scl').value)}
+if(scale.errors>0){alert('Scale errors:\n'+scale.errorstrings.join('\n'));return null}
+var nutHalf=nutWidth/2,bridgeHalf=bridgeWidth/2;
+var xcenter=Math.max(bridgeHalf+oBL,nutHalf+oNL);
+var snxf=xcenter+nutHalf,sbxf=xcenter+bridgeHalf;
+var snxl=xcenter-nutHalf,sbxl=xcenter-bridgeHalf;
+var fdeltax=sbxf-snxf,ldeltax=sbxl-snxl;
+var fdeltay,ldeltay;
+if(lengthMode==='sl-single'){fdeltay=ldeltay=scaleLength}
+else{fdeltay=Math.sqrt(scaleLengthF*scaleLengthF-fdeltax*fdeltax);ldeltay=Math.sqrt(scaleLengthL*scaleLengthL-ldeltax*ldeltax)}
+var first=new Segment(new Point(snxf,0),new Point(sbxf,fdeltay));
+var last=new Segment(new Point(snxl,0),new Point(sbxl,ldeltay));
+var perp_y=0;
+if(lengthMode!=='sl-single'){
+var fperp=perp*fdeltay,lperp=perp*ldeltay;
+if(fdeltay<=ldeltay){first.translate(0,lperp-fperp);perp_y=lperp}
+else{last.translate(0,fperp-lperp);perp_y=fperp}}
+var nut=new Segment(first.end1.copy(),last.end1.copy());
+var bridge=new Segment(first.end2.copy(),last.end2.copy());
+if(lengthMode!=='sl-single'){
+oNF=(oNF*nut.length())/nutWidth;oNL=(oNL*nut.length())/nutWidth;
+oBF=(oBF*bridge.length())/bridgeWidth;oBL=(oBL*bridge.length())/bridgeWidth}
+var fbf=new Segment(nut.pointAt(-oNF),bridge.pointAt(-oBF));
+var fbl=new Segment(nut.pointAt(nut.length()+oNL),bridge.pointAt(bridge.length()+oBL));
+if(fbf.end1.y<0||fbl.end1.y<0){
+var move=Math.min(fbf.end1.y,fbl.end1.y);var mv=-move;
+first.translate(0,mv);last.translate(0,mv);nut.translate(0,mv);bridge.translate(0,mv);
+fbf.translate(0,mv);fbl.translate(0,mv);perp_y+=mv}
+var nutOffsets=computeOffsets(numStrings,gauges,nut.length(),nutWidth,spacingMode);
+var bridgeOffsets=computeOffsets(numStrings,gauges,bridge.length(),bridgeWidth,spacingMode);
+var lines=[first];
+for(var i=1;i<=numStrings-2;i++){
+var n=nut.pointAt(nutOffsets[i]);var b=bridge.pointAt(bridgeOffsets[i]);
+if(lengthMode==='sl-individual'){
+var l=lengths[i]||25;var nx=n.x,bx=b.x;var dx=Math.abs(nx-bx);
+var dy=Math.sqrt(l*l-dx*dx);n=new Point(nx,0);b=new Point(bx,dy);
+var perpyd=perp*dy;n.translate(0,perp_y-perpyd);b.translate(0,perp_y-perpyd)}
+lines.push(new Segment(n,b))}
+lines.push(last);
+return{scale:scale,tuning:tuning,strings:lines,edge1:fbf,edge2:fbl,center:xcenter,fret_count:frets,units:units}}
+function pf(id){return parseFloat(document.getElementById(id).value)||0}
+function pi(id){return parseInt(document.getElementById(id).value,10)||0}
+function getActiveAlt(switcherId){
+var el=document.getElementById(switcherId);var active=el.querySelector('.alt-tab.active');
+return active?active.getAttribute('data-target'):''}
+function getArrayInputs(containerId){
+var inputs=document.querySelectorAll('#'+containerId+' input[type="text"]');
+return Array.from(inputs).map(function(inp){return parseFloat(inp.value)||0})}
+function populateStringInputs(containerId,count,defaults,labelPrefix){
+var container=document.getElementById(containerId);
+var existing=getArrayInputs(containerId);var html='';
+for(var i=0;i<count;i++){
+var val=(existing[i]!==undefined&&existing[i]!==0)?existing[i]:((defaults&&defaults[i]!==undefined)?defaults[i]:0);
+html+='<div class="si-row"><label>'+labelPrefix+' '+(i+1)+':</label><input type="text" value="'+val+'"></div>'}
+container.innerHTML=html}
+function setupStringInputs(){
+var n=pi('numStrings');var defaultLengths=[];
+for(var i=0;i<n;i++)defaultLengths.push(25+i*0.5);
+var defaultGauges=[0.010,0.013,0.017,0.026,0.036,0.046];
+var defaultTuning=[0,7,3,10,5,0];
+populateStringInputs('ilengths',n,defaultLengths,'String');
+populateStringInputs('igauges',n,defaultGauges,'String');
+populateStringInputs('tuning',n,defaultTuning,'String')}
+
+document.querySelectorAll('.alt-switcher').forEach(function(sw){
+sw.querySelectorAll('.alt-tab').forEach(function(tab){
+tab.addEventListener('click',function(){
+sw.querySelectorAll('.alt-tab').forEach(function(t){t.classList.remove('active')});
+sw.querySelectorAll('.alt-panel').forEach(function(p){p.classList.remove('active')});
+this.classList.add('active');
+document.getElementById(this.getAttribute('data-target')).classList.add('active')})})});
+
+window.toggleHelp=function(el){
+var helpDiv=el.closest('.field').querySelector('.help-text');
+if(helpDiv)helpDiv.classList.toggle('show')};
+document.getElementById('numStrings').addEventListener('change',setupStringInputs);
+document.getElementById('enableRadius').addEventListener('change',function(){
+document.getElementById('radiusFields').style.display=this.checked?'block':'none'});
+var currentUnit='in';
+var convFactors={in_cm:2.54,in_mm:25.4,cm_in:1/2.54,cm_mm:10,mm_in:1/25.4,mm_cm:0.1};
+var dimFields=['len','lenF','lenL','nutWidth','bridgeWidth','oE','oN','oB','oF','oL','oNF','oNL','oBF','oBL','radiusNut','radiusEnd'];
+function convertUnits(oldU,newU){
+if(oldU===newU)return;var key=oldU+'_'+newU;var factor=convFactors[key];if(!factor)return;
+for(var i=0;i<dimFields.length;i++){var el=document.getElementById(dimFields[i]);if(el){el.value=rf(parseFloat(el.value)*factor,P)}}
+var arrFields=['ilengths','igauges'];
+for(var i=0;i<arrFields.length;i++){var inputs=document.querySelectorAll('#'+arrFields[i]+' input[type="text"]');
+inputs.forEach(function(inp){inp.value=rf(parseFloat(inp.value)*factor,P)})}}
+document.querySelectorAll('input[name="units"]').forEach(function(r){r.addEventListener('change',function(){
+var newUnit=this.value;convertUnits(currentUnit,newUnit);currentUnit=newUnit;if(lastGuitar)calculate()})});
+function getExtents(guitar){
+var minx=Infinity,maxx=-Infinity,miny=Infinity,maxy=-Infinity;
+for(var k=0;k<guitar.meta.length;k++){var pts=[guitar.meta[k].end1,guitar.meta[k].end2];
+for(var q=0;q<pts.length;q++){var p=pts[q];
+if(p.x<minx)minx=p.x;if(p.x>maxx)maxx=p.x;if(p.y<miny)miny=p.y;if(p.y>maxy)maxy=p.y;}}
+return{minx:minx,maxx:maxx,miny:miny,maxy:maxy,width:maxx-minx,height:maxy-miny}}
+
+function buildSVG(guitar,opts){
+var x=getExtents(guitar);var pad=Math.max(x.width,x.height)*0.03;
+var vb=(x.minx-pad)+' '+(x.miny-pad)+' '+(x.width+2*pad)+' '+(x.height+2*pad);
+var fc=guitar.doPartials?'pfret':'ifret';
+var sw=x.width;
+var svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+vb+'" style="max-width:40%;height:auto;background:#0d1b2a">\n';
+svg+='<style>.string{stroke:#ccc;stroke-width:'+(sw*0.003)+'}.meta{stroke:#334;stroke-width:'+(sw*0.002)+'}';
+svg+='.edge{stroke:#4488ff;stroke-width:'+(sw*0.003)+'}';
+svg+='.pfret{stroke:#ff4444;stroke-linecap:round;stroke-width:'+(sw*0.003)+'}';
+svg+='.ifret{stroke:#ff4444;stroke-linecap:round;stroke-width:'+(sw*0.009)+'}';
+svg+='.fl{fill:#888;font-size:'+(sw*0.025)+'px;font-family:sans-serif}.ml{fill:#0f8;font-size:'+(sw*0.045)+'px;font-family:sans-serif}.rl{fill:#f0a;font-size:'+(sw*0.04)+'px;font-family:sans-serif}</style>\n';
+if(opts.showFretboardEdges){
+svg+='<line x1="'+guitar.edge1.end1.x+'" y1="'+guitar.edge1.end1.y+'" x2="'+guitar.edge1.end2.x+'" y2="'+guitar.edge1.end2.y+'" class="edge"/>\n';
+svg+='<line x1="'+guitar.edge2.end1.x+'" y1="'+guitar.edge2.end1.y+'" x2="'+guitar.edge2.end2.x+'" y2="'+guitar.edge2.end2.y+'" class="edge"/>\n'}
+if(opts.showMetas){for(var i=0;i<guitar.meta.length;i++){var m=guitar.meta[i];
+svg+='<line x1="'+m.end1.x+'" y1="'+m.end1.y+'" x2="'+m.end2.x+'" y2="'+m.end2.y+'" class="meta"/>\n'}}
+if(opts.showStrings){for(var i=0;i<guitar.strings.length;i++){var s=guitar.strings[i];
+svg+='<line x1="'+s.end1.x+'" y1="'+s.end1.y+'" x2="'+s.end2.x+'" y2="'+s.end2.y+'" class="string"/>\n'}}
+svg+='<path d="'+guitar.nut.toSVGD()+'" class="pfret"/>\n';
+svg+='<path d="'+guitar.bridge.toSVGD()+'" class="pfret"/>\n';
+for(var i=0;i<guitar.frets.length;i++){
+for(var j=1;j<guitar.frets[i].length;j++){
+svg+='<path d="'+guitar.frets[i][j].fret.toSVGD()+'" class="'+fc+'"/>\n'}}
+if(opts.extendFrets){for(var i=0;i<guitar.extendedFretEnds.length;i++){
+svg+='<path d="'+guitar.extendedFretEnds[i].toSVGD()+'" class="'+fc+'"/>\n'}}
+if(guitar.doPartials&&guitar.frets.length>0){
+var midStr=Math.floor(guitar.frets.length/2);
+for(var j=1;j<guitar.frets[midStr].length;j++){
+var pt=guitar.frets[midStr][j].midline_intersection||guitar.frets[midStr][j].intersection;
+if(!isNaN(pt.x)&&!isNaN(pt.y)){
+svg+='<text x="'+pt.x+'" y="'+(pt.y-sw*0.01)+'" class="fl" text-anchor="middle">'+j+'</text>\n'}}}
+if(opts.showMeasurements&&guitar.frets.length>0){
+var nStr=guitar.frets.length;var off=sw*0.015;
+for(var j=0;j<guitar.frets[0].length;j++){
+var f0=guitar.frets[0][j];var pt0=f0.fret.end1;
+if(!isNaN(pt0.x)&&!isNaN(pt0.y)){
+svg+='<text x="'+(pt0.x+off)+'" y="'+pt0.y+'" class="ml" text-anchor="start" dominant-baseline="middle">'+rf(f0.nutDist,P)+guitar.units+'</text>\n'}
+var fL=guitar.frets[nStr-1][j];var ptL=fL.fret.end2;
+if(!isNaN(ptL.x)&&!isNaN(ptL.y)){
+svg+='<text x="'+(ptL.x-off)+'" y="'+ptL.y+'" class="ml" text-anchor="end" dominant-baseline="middle">'+rf(fL.nutDist,P)+guitar.units+'</text>\n'}}}
+if(opts.showRadii&&guitar.frets.length>0&&guitar.doPartials){
+var nStr=guitar.frets.length;var roff=sw*0.02;var rEdgeOff=sw*0.015;
+for(var j=0;j<guitar.frets[0].length;j++){
+var fMid=guitar.frets[Math.floor(nStr/2)][j];var rMid=fMid.radius_midline;
+if(!isNaN(rMid)){var ptM=fMid.midline_intersection;
+if(!isNaN(ptM.x)&&!isNaN(ptM.y)){
+svg+='<text x="'+ptM.x+'" y="'+(ptM.y+roff)+'" class="rl" text-anchor="middle" dominant-baseline="hanging">R'+rf(rMid,3)+guitar.units+'</text>\n'}}
+var f0=guitar.frets[0][j];var rT=f0.radius_treble;
+if(!isNaN(rT)){var ptT=f0.fret.end1;
+if(!isNaN(ptT.x)&&!isNaN(ptT.y)){
+svg+='<text x="'+(ptT.x+rEdgeOff)+'" y="'+(ptT.y+roff)+'" class="rl" text-anchor="start" dominant-baseline="hanging">R'+rf(rT,3)+guitar.units+'</text>\n'}}
+var fL=guitar.frets[nStr-1][j];var rB=fL.radius_bass;
+if(!isNaN(rB)){var ptB=fL.fret.end2;
+if(!isNaN(ptB.x)&&!isNaN(ptB.y)){
+svg+='<text x="'+(ptB.x-rEdgeOff)+'" y="'+(ptB.y+roff)+'" class="rl" text-anchor="end" dominant-baseline="hanging">R'+rf(rB,3)+guitar.units+'</text>\n'}}}}
+svg+='</svg>';return svg}
+function buildTables(guitar,showRadius){
+var tabsHtml='',panelsHtml='';
+tabsHtml+='<div class="tab-btn active" data-tab="tab-neck">Neck</div>';
+var nh='<div class="tab-content active" id="tab-neck"><div class="table-wrap"><table class="data">';
+nh+='<tr><th>Element</th><th>Endpoints</th><th>Length</th><th>Angle</th></tr>';
+nh+=row('Nut',guitar.nut)+row('Edge 1',guitar.meta[0])+row('Midline',guitar.midline);
+nh+=row('Edge 2',guitar.meta[guitar.meta.length-1])+row('Bridge',guitar.bridge);
+nh+='</table></div><h3 style="margin-top:15px">Strings</h3><div class="table-wrap"><table class="data">';
+nh+='<tr><th>String</th><th>Endpoints</th><th>Length</th><th>Angle</th></tr>';
+for(var i=0;i<guitar.strings.length;i++){nh+=row('String '+(i+1),guitar.strings[i])}
+nh+='</table></div></div>';panelsHtml+=nh;
+
+for(var i=0;i<guitar.frets.length;i++){
+var id='tab-str'+(i+1);
+tabsHtml+='<div class="tab-btn" data-tab="'+id+'">Str '+(i+1)+'</div>';
+var html='<div class="tab-content" id="'+id+'"><div class="table-wrap"><table class="data">';
+html+='<tr><th>#</th><th>To Nut</th><th>To Fret</th><th>To Bridge</th><th>Intersection</th>';
+if(guitar.doPartials){html+='<th>Width</th><th>Angle</th><th>Mid\u2192Nut</th><th>Mid\u2192Fret</th><th>Mid\u2192Bridge</th><th>Mid Pt</th>'}
+if(showRadius){html+='<th class="radius-col">R Mid</th>';
+if(guitar.doPartials)html+='<th class="radius-col">R Treble</th><th class="radius-col">R Bass</th>'}
+html+='</tr>\n';
+for(var j=0;j<guitar.frets[i].length;j++){
+var f=guitar.frets[i][j];
+html+='<tr><td>'+(j===0?'N':j)+'</td>';
+html+='<td>'+rf(f.nutDist,P)+'</td><td>'+rf(f.pFretDist,P)+'</td><td>'+rf(f.bridgeDist,P)+'</td>';
+html+='<td>'+f.intersection.toString()+'</td>';
+if(guitar.doPartials){
+html+='<td>'+rf(f.width,P)+'</td><td>'+rf(f.angle,P)+'</td>';
+html+='<td>'+rf(f.midline_nutDist,P)+'</td><td>'+rf(f.midline_pFretDist,P)+'</td>';
+html+='<td>'+rf(f.midline_bridgeDist,P)+'</td><td>'+f.midline_intersection.toString()+'</td>'}
+if(showRadius){
+html+='<td class="radius-col">'+(isNaN(f.radius_midline)?'-':rf(f.radius_midline,P))+'</td>';
+if(guitar.doPartials){
+html+='<td class="radius-col">'+(isNaN(f.radius_treble)?'-':rf(f.radius_treble,P))+'</td>';
+html+='<td class="radius-col">'+(isNaN(f.radius_bass)?'-':rf(f.radius_bass,P))+'</td>'}}
+html+='</tr>\n'}
+html+='</table></div></div>';panelsHtml+=html}
+if(showRadius&&guitar.doPartials){
+tabsHtml+='<div class="tab-btn" data-tab="tab-radius">Radius Summary</div>';
+var rh='<div class="tab-content" id="tab-radius"><div class="table-wrap"><table class="data">';
+rh+='<tr><th>Fret</th><th class="radius-col">Midline Radius</th>';
+rh+='<th class="radius-col">Treble End</th><th class="radius-col">Bass End</th>';
+rh+='<th class="radius-col">Spread</th><th>Midline Dist from Nut</th></tr>';
+var nStr=guitar.frets.length;var fc=guitar.fret_count;
+for(var j=0;j<=fc;j++){
+var fFirst=guitar.frets[0][j];var fLast=guitar.frets[nStr-1][j];
+var rMid=fFirst.radius_midline;var rTreble=fFirst.radius_treble;var rBass=fLast.radius_bass;
+var spread=(!isNaN(rTreble)&&!isNaN(rBass))?Math.abs(rBass-rTreble):NaN;
+rh+='<tr><td>'+(j===0?'Nut':j)+'</td>';
+rh+='<td class="radius-col">'+(isNaN(rMid)?'-':rf(rMid,P))+'</td>';
+rh+='<td class="radius-col">'+(isNaN(rTreble)?'-':rf(rTreble,P))+'</td>';
+rh+='<td class="radius-col">'+(isNaN(rBass)?'-':rf(rBass,P))+'</td>';
+rh+='<td class="radius-col">'+(isNaN(spread)?'-':rf(spread,P))+'</td>';
+rh+='<td>'+(isNaN(fFirst.midline_nutDist)?'-':rf(fFirst.midline_nutDist,P))+'</td></tr>\n'}
+rh+='</table></div></div>';panelsHtml+=rh}
+return{tabsHtml:tabsHtml,panelsHtml:panelsHtml}}
+
+function setupTabs(){
+document.getElementById('result-tabs').addEventListener('click',function(e){
+if(e.target.classList.contains('tab-btn')){
+document.querySelectorAll('#result-tabs .tab-btn').forEach(function(b){b.classList.remove('active')});
+document.querySelectorAll('#result-panels .tab-content').forEach(function(p){p.classList.remove('active')});
+e.target.classList.add('active');
+document.getElementById(e.target.getAttribute('data-tab')).classList.add('active')}})}
+
+var lastGuitar=null;
+function calculate(){
+var guitar=getGuitar();if(!guitar)return;
+fretGuitar(guitar);
+var showRadius=document.getElementById('enableRadius').checked;
+if(showRadius){computeCompoundRadii(guitar,pf('radiusNut'),pf('radiusEnd'))}
+lastGuitar=guitar;
+var opts={showStrings:document.getElementById('showStrings').checked,
+showFretboardEdges:document.getElementById('showFretboardEdges').checked,
+showMetas:document.getElementById('showMetas').checked,
+extendFrets:document.getElementById('extendFrets').checked,showMeasurements:document.getElementById('showMeasurements').checked,showRadii:document.getElementById('showRadii').checked};
+document.getElementById('diagram-container').innerHTML=buildSVG(guitar,opts);
+var tables=buildTables(guitar,showRadius);
+document.getElementById('result-tabs').innerHTML=tables.tabsHtml;
+document.getElementById('result-panels').innerHTML=tables.panelsHtml;
+setupTabs()}
+document.getElementById('calculate-btn').addEventListener('click',calculate);
+['showFretboardEdges','showStrings','showMetas','extendFrets','showMeasurements','showRadii'].forEach(function(id){document.getElementById(id).addEventListener('change',function(){if(lastGuitar)calculate()})});
+function downloadBlob(content,filename,mime){
+var blob=new Blob([content],{type:mime});var a=document.createElement('a');
+a.href=URL.createObjectURL(blob);a.download=filename;a.click();URL.revokeObjectURL(a.href)}
+
+window.exportCSV=function(){
+if(!lastGuitar){alert('Calculate first!');return}
+var g=lastGuitar;var showR=document.getElementById('enableRadius').checked;
+var sep=',';function q(s){return'"'+s+'"'}
+var out='';
+out+=q('Midline')+'\n'+[q('endpoints'),q('length'),q('angle')].join(sep)+'\n';
+out+=[q(g.midline.toString()),g.midline.length(),g.midline.angle()].join(sep)+'\n\n';
+for(var i=0;i<g.frets.length;i++){
+out+=q('String '+(i+1))+'\n';
+var hdr=[q('#'),q('to nut'),q('to fret'),q('to bridge'),q('intersection'),q('partial width'),q('angle'),q('mid to nut'),q('mid to fret'),q('mid to bridge'),q('mid intersection')];
+if(showR){hdr.push(q('radius midline'),q('radius treble'),q('radius bass'))}
+out+=hdr.join(sep)+'\n';
+for(var j=0;j<g.frets[i].length;j++){
+var f=g.frets[i][j];
+var vals=[q(j===0?'n':j),rf(f.nutDist,P),rf(f.pFretDist,P),rf(f.bridgeDist,P),q(f.intersection.toString()),rf(f.width,P),rf(f.angle,P),rf(f.midline_nutDist,P),rf(f.midline_pFretDist,P),rf(f.midline_bridgeDist,P),q(f.midline_intersection.toString())];
+if(showR){vals.push(isNaN(f.radius_midline)?'':rf(f.radius_midline,P));vals.push(isNaN(f.radius_treble)?'':rf(f.radius_treble,P));vals.push(isNaN(f.radius_bass)?'':rf(f.radius_bass,P))}
+out+=vals.join(sep)+'\n'}out+='\n'}
+downloadBlob(out,'fretboard.csv','text/csv')};
+
+window.exportSVG=function(){
+if(!lastGuitar){alert('Calculate first!');return}
+var opts={showStrings:document.getElementById('showStrings').checked,showFretboardEdges:document.getElementById('showFretboardEdges').checked,showMetas:document.getElementById('showMetas').checked,extendFrets:document.getElementById('extendFrets').checked,showMeasurements:document.getElementById('showMeasurements').checked,showRadii:document.getElementById('showRadii').checked};
+downloadBlob(buildSVG(lastGuitar,opts),'fretboard.svg','image/svg+xml')};
+
+window.exportHTML=function(){
+if(!lastGuitar){alert('Calculate first!');return}
+var showR=document.getElementById('enableRadius').checked;
+var tables=buildTables(lastGuitar,showR);
+var html='<!DOCTYPE html><html><head><title>Fretboard Data</title><style>body{font-family:sans-serif;background:#1a1a2e;color:#e0e0e0;padding:20px}table{border-collapse:collapse;margin:15px 0}th,td{border:1px solid #444;padding:4px 8px}th{background:#0f3460;color:#00d2ff}.radius-col{color:#ffd700}h2,h3{color:#00d2ff}.tab-content{display:block!important}</style></head><body><h1>Fretboard Data</h1>'+tables.panelsHtml.replace(/class="tab-content"/g,'class="tab-content" style="display:block"')+'</body></html>';
+downloadBlob(html,'fretboard.html','text/html')};
+
+setupStringInputs();
+setTimeout(calculate,100);
+})();
+</script>
+</body>
+</html>
